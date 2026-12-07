@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/Ecourier/Ecourier.csproj" />
+  <Project Path="tests/Ecourier.Tests/Ecourier.Tests.csproj" />
+</Solution>

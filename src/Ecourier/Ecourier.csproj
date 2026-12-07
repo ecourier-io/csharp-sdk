@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>ecourier</PackageId>
+    <Version>0.0.0</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <Authors>eCourier</Authors>
+    <Description>Send and receive electronic business documents with eCourier.</Description>
+    <RepositoryUrl>https://github.com/ecourier-io/csharp-sdk</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageProjectUrl>https://github.com/ecourier-io/csharp-sdk</PackageProjectUrl>
+    <PackageTags>ecourier;peppol;nemhandel;e-invoicing;invoice;ubl</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <!-- The analyzers for trimming and native AOT run in every build, and the package says that it supports both. -->
+    <IsAotCompatible>true</IsAotCompatible>
+    <!-- The symbols are in the assembly, so that a caller's debugger steps into the SDK from the package alone. -->
+    <DebugType>embedded</DebugType>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="../../README.md;../../LICENSE" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

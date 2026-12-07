@@ -1,0 +1,45 @@
+name: Publish NuGet package
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    uses: ./.github/workflows/checks.yml
+  publish:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Lets the job ask GitHub for the token that NuGet's trusted publishing reads.
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      # The version of a release is the one in its tag. A build marked as one from CI records source paths that do
+      # not depend on the machine.
+      - name: Pack the version in the tag
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "The tag of a release is v<version>, with a semantic version."
+            exit 1
+          fi
+          dotnet pack src/Ecourier --configuration Release --output artifacts \
+            -p:ContinuousIntegrationBuild=true -p:Version="${RELEASE_TAG#v}"
+      # nuget.org trusts this workflow of this repository, and gives it a key that lasts an hour. No key is stored.
+      - name: Sign in to NuGet
+        id: login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ secrets.NUGET_USER }}
+      - name: Publish
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push artifacts/*.nupkg --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json

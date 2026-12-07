@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <EnableMSTestRunner>true</EnableMSTestRunner>
+    <!-- TEST_DOTNET_MAJOR asks for a newer version of .NET than the tests are built for. They then run on the newest
+         one installed, and a test fails where that is not the one asked for. -->
+    <RollForward Condition="'$(TEST_DOTNET_MAJOR)' != '' and 'net$(TEST_DOTNET_MAJOR).0' != '$(TargetFramework)'">LatestMajor</RollForward>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="MSTest" Version="4.5.3" />
+    <PackageReference Include="YamlDotNet" Version="18.1.1" />
+    <ProjectReference Include="../../src/Ecourier/Ecourier.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Microsoft.VisualStudio.TestTools.UnitTesting" />
+  </ItemGroup>
+</Project>
