@@ -1,8 +1,8 @@
 namespace Ecourier;
 
 /// <summary>
-/// Represents a failed dependency (424). The API answers it when the lookup service of the network could not be
-/// reached, or gave an invalid answer. Try again later.
+/// Represents a failed dependency (424). The API answers it when the network's lookup service could not be reached,
+/// or gave an invalid answer. Try again later.
 /// </summary>
 public sealed class FailedDependencyException : EcourierException
 {

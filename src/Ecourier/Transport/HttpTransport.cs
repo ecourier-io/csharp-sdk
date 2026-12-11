@@ -167,11 +167,19 @@ internal sealed partial class HttpTransport : IDisposable
             // Exception.ToString includes the inner message. Keep the parser location without its input text.
             var diagnostic = new JsonException("Invalid JSON in the response.", null,
                 failure.LineNumber, failure.BytePositionInLine);
-            throw new InvalidResponseException("The response body is not JSON.", response, diagnostic);
+            throw new UnexpectedResponseException("The response body is not JSON.", response, diagnostic);
+        }
+        catch (MissingValueException failure)
+        {
+            throw new MissingResponseFieldException(failure.DataClass, failure.Field, response);
+        }
+        catch (InvalidValueException failure)
+        {
+            throw new InvalidResponseFieldException(failure.DataClass, failure.Field, response, failure);
         }
         catch (UnreadableException failure)
         {
-            throw new InvalidResponseException(failure.Message, response, failure);
+            throw new UnexpectedResponseException(failure.Message, response, failure);
         }
         catch
         {

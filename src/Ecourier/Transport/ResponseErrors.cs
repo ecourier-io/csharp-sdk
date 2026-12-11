@@ -34,6 +34,7 @@ internal static class ResponseErrors
             410 => new GoneException(message, response, code),
             422 => new ValidationException(message, response, code, Fields(json, key)),
             424 => new FailedDependencyException(message, response, code),
+            429 => new RateLimitExceededException(message, response, code),
             _ => new EcourierException(message, response, code),
         };
     }

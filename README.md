@@ -128,11 +128,17 @@ await client.Participants.DeleteAsync(participant.Id);
 
 ## Lookup
 
-Look up a network identifier under its channel and addressing scheme.
+Look up a network identifier under its channel and addressing scheme. The result has the participant's business card, with its websites and contacts, and the document types it has registered, each with its profiles. A participant with no business card in the network's directory has `null` for `EntityName`, `RegistrationDate`, and `OrgNo`, and still has its document types.
 
 ```csharp
 var registration = await client.Lookup.FindParticipantAsync(Channel.Peppol, IdentifierScheme.GLN, networkId);
-Console.WriteLine(registration.EntityName);
+Console.WriteLine(registration.EntityName ?? "No business card");
+foreach (var documentType in registration.DocumentTypes)
+{
+    var supported = documentType.Profiles.Count(profile => profile.Supported);
+    Console.WriteLine($"{documentType.Name ?? documentType.Id}: {supported} supported profiles");
+}
+
 using HttpResponseMessage raw = await client.Lookup.GetAsync(Channel.Peppol, IdentifierScheme.GLN, networkId);
 ```
 
@@ -164,6 +170,7 @@ The same request lifetime applies on failure. Use `error.Response.Content` for t
 | 410 | `GoneException` |
 | 422 | `ValidationException` |
 | 424 | `FailedDependencyException` |
+| 429 | `RateLimitExceededException` |
 | Other unsuccessful status | `EcourierException` |
 
 ```csharp
@@ -178,15 +185,23 @@ catch (ValidationException error)
         Console.WriteLine(field);
     }
 }
+catch (RateLimitExceededException error)
+{
+    Console.WriteLine($"Try again in {error.RetryAfter} seconds. The limit resets at {error.ResetsAt}.");
+}
 catch (EcourierException error)
 {
     Console.WriteLine($"{error.Status} ({error.ErrorCode})");
 }
 ```
 
-A transport failure or timeout raises `NetworkException` with its cause in `InnerException`. A successful response with a required field missing raises `MissingResponseFieldException`. An unreadable success response raises `InvalidResponseException`. Invalid arguments raise `ArgumentException`, which names the parameter and never quotes its value. A call on a disposed client raises `ObjectDisposedException`. Both are thrown at the call, before a task is returned.
+**Rate limit.** The API answers 429 to a team that sends more requests in a minute than its limit. The SDK never sends the request again by itself. `RateLimitExceededException` says when to try again: `RetryAfter` is the number of seconds to wait, `Limit` and `Remaining` are the requests the team can make in a minute and has left, and `ResetsAt` is when the limit resets. Each is read from a header of the response, and is `null` when the response has no such header or one that is not a whole number.
 
-For malformed JSON, the inner `JsonException` carries the line number and byte position when the parser supplies them. The diagnostic omits response text. The original bytes remain available through `InvalidResponseException.Response.Content`.
+A transport failure or timeout raises `NetworkException` with its cause in `InnerException`. Invalid arguments raise `ArgumentException`, which names the parameter and never quotes its value. A call on a disposed client raises `ObjectDisposedException`. Both are thrown at the call, before a task is returned.
+
+A successful response that the SDK cannot read raises `UnexpectedResponseException`, which has the original `HttpResponseMessage` as `Response`: the body is not JSON, or is not a JSON object. Two exceptions extend it, so one `catch` takes all three. `MissingResponseFieldException` is raised for a required field that is missing, and `InvalidResponseFieldException` for a value its field cannot hold, such as a number where text belongs. Both name the type being read as `DataClass` and the field as `Field`. None of the three is an `EcourierException`.
+
+For malformed JSON, the inner `JsonException` carries the line number and byte position when the parser supplies them. The diagnostic omits response text. The original bytes remain available through `UnexpectedResponseException.Response.Content`.
 
 Network enum values preserve their wire spelling, including one introduced after this version. Compare a channel with `Channel.Peppol` or read its text with `ToString()`. Create a changed copy of a model using a `with` expression. Record equality compares list properties by reference. For optional request fields, equality also accounts for whether you set the field. Leaving `CapabilitySetId` unset and assigning it `null` produce different requests and unequal records.
 

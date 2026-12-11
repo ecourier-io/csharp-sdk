@@ -258,12 +258,13 @@ internal static partial class Caller
             return JsonValue.Create(value.ToString());
         }
 
+        // The API writes the fields of a lookup in camel case, and those of every other type in snake case.
+        var wire = type.Name.StartsWith("ParticipantLookup", StringComparison.Ordinal)
+            ? JsonNamingPolicy.CamelCase : JsonNamingPolicy.SnakeCaseLower;
         var fields = new JsonObject();
         foreach (var field in type.GetProperties())
         {
-            var name = type == typeof(ParticipantLookupData) ? JsonNamingPolicy.CamelCase.ConvertName(field.Name)
-                : JsonNamingPolicy.SnakeCaseLower.ConvertName(field.Name);
-            fields[name] = Project(field.GetValue(value));
+            fields[wire.ConvertName(field.Name)] = Project(field.GetValue(value));
         }
 
         return fields;
@@ -307,14 +308,29 @@ internal static partial class Caller
             error["response"] = await ResponseAsync(api.Response);
         }
 
+        if (failure is UnexpectedResponseException unexpected)
+        {
+            error["response"] = await ResponseAsync(unexpected.Response);
+        }
+
+        Members(failure, error);
+        return new JsonObject { ["error"] = error };
+    }
+
+    // What an error of one kind has beyond its message, each under the name a fixture has for it.
+    private static void Members(Exception failure, JsonObject error)
+    {
         if (failure is ValidationException validation)
         {
             error["fields"] = JsonSerializer.SerializeToNode(validation.Errors);
         }
 
-        if (failure is InvalidResponseException invalid)
+        if (failure is RateLimitExceededException limited)
         {
-            error["response"] = await ResponseAsync(invalid.Response);
+            error["retryAfter"] = limited.RetryAfter;
+            error["limit"] = limited.Limit;
+            error["remaining"] = limited.Remaining;
+            error["resetsAt"] = JsonSerializer.SerializeToNode(limited.ResetsAt);
         }
 
         if (failure is MissingResponseFieldException missing)
@@ -323,6 +339,10 @@ internal static partial class Caller
             error["field"] = missing.Field;
         }
 
-        return new JsonObject { ["error"] = error };
+        if (failure is InvalidResponseFieldException invalid)
+        {
+            error["dataClass"] = invalid.DataClass;
+            error["field"] = invalid.Field;
+        }
     }
 }
