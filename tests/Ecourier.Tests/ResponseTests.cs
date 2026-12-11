@@ -32,7 +32,8 @@ internal sealed class ResponseTests
         var parser = Assert.Throws<JsonException>(() => JsonDocument.Parse(body));
         await using var server = LocalServer.WithBody(body);
         using var client = new EcourierClient("key", server.Address);
-        var error = await Assert.ThrowsAsync<InvalidResponseException>(() => client.Companies.FindAsync("example"));
+        var error = await Assert.ThrowsExactlyAsync<UnexpectedResponseException>(
+            () => client.Companies.FindAsync("example"));
         using var response = error.Response;
         var diagnostic = Assert.IsInstanceOfType<JsonException>(error.InnerException);
         Assert.AreEqual(parser.LineNumber, diagnostic.LineNumber);
@@ -47,7 +48,7 @@ internal sealed class ResponseTests
         const string body = """{"id":"id","name":"\uD800"}""";
         await using var server = LocalServer.WithBody(body);
         using var client = new EcourierClient("key", server.Address);
-        var error = await Assert.ThrowsAsync<InvalidResponseException>(() => client.Companies.FindAsync("id"));
+        var error = await Assert.ThrowsAsync<UnexpectedResponseException>(() => client.Companies.FindAsync("id"));
         using var response = error.Response;
         Assert.AreEqual(body, await response.Content.ReadAsStringAsync());
     }
@@ -78,45 +79,48 @@ internal sealed class ResponseTests
 
     // The body arrives in pieces and without a length, as a proxy's page can.
     [TestMethod]
-    public async Task TestInvalidResponseBodyStaysReadable()
+    public async Task TestUnexpectedResponseBodyStaysReadable()
     {
         const string reply = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n4\r\n<htm\r\n2\r\nl>\r\n0\r\n\r\n";
         await using var server = new LocalServer((stream, _, token) => LocalServer.WriteAsync(stream, reply, token));
         using var client = new EcourierClient("key", server.Address);
-        var error = await Assert.ThrowsAsync<InvalidResponseException>(() => client.Companies.FindAsync("example"));
+        var error = await Assert.ThrowsExactlyAsync<UnexpectedResponseException>(
+            () => client.Companies.FindAsync("example"));
         using var reader = new StreamReader(await error.Response.Content.ReadAsStreamAsync());
         Assert.IsTrue(await reader.ReadToEndAsync() == "<html>", "the stream of the response");
         Assert.IsTrue(await error.Response.Content.ReadAsStringAsync() == "<html>", "the text of the response");
     }
 
+    // The first is not JSON. The second is JSON with a value its field cannot hold, and the third lacks a field.
     [TestMethod]
-    public async Task TestInvalidResponseMessageHidesBody()
+    [DataRow(PrivateText)]
+    [DataRow($$"""{"id":"1","name":["{{PrivateText}}"]}""")]
+    [DataRow($$"""{"id":"{{PrivateText}}"}""")]
+    public async Task TestUnexpectedResponseMessageHidesBody(string body)
     {
-        // The first is not JSON. The second is JSON with a value its field cannot hold.
-        foreach (var body in new[] { PrivateText, $$"""{"id":"1","name":["{{PrivateText}}"]}""" })
-        {
-            await using var server = LocalServer.WithBody(body);
-            using var client = new EcourierClient("key", server.Address);
-            var error = await Assert.ThrowsAsync<InvalidResponseException>(() => client.Companies.FindAsync("example"));
-            Assert.DoesNotContain(PrivateText, error.ToString());
-        }
+        await using var server = LocalServer.WithBody(body);
+        using var client = new EcourierClient("key", server.Address);
+        var error = await Assert.ThrowsAsync<UnexpectedResponseException>(() => client.Companies.FindAsync("example"));
+        Assert.DoesNotContain(PrivateText, error.ToString());
     }
 
     [TestMethod]
-    public async Task TestInvalidResponseMessageNamesTheField()
+    public async Task TestInvalidFieldMessageNamesTheField()
     {
         await using var server = LocalServer.WithBody("""{"id":"1","name":7}""");
         using var client = new EcourierClient("key", server.Address);
-        var error = await Assert.ThrowsAsync<InvalidResponseException>(() => client.Companies.FindAsync("example"));
-        Assert.IsTrue(error.Message.Contains("CompanyData.name", StringComparison.Ordinal), error.Message);
+        var error = await Assert.ThrowsAsync<InvalidResponseFieldException>(
+            () => client.Companies.FindAsync("example"));
+        Assert.Contains("CompanyData.name", error.Message);
+        Assert.DoesNotContain("7", error.Message);
     }
 
     [TestMethod]
-    public async Task TestDeepJsonInResponseIsInvalidResponse()
+    public async Task TestDeepJsonInResponseIsUnexpectedResponse()
     {
         await using var server = LocalServer.WithBody(DeepJson);
         using var client = new EcourierClient("key", server.Address);
-        await Assert.ThrowsAsync<InvalidResponseException>(() => client.Companies.FindAsync("example"));
+        await Assert.ThrowsExactlyAsync<UnexpectedResponseException>(() => client.Companies.FindAsync("example"));
     }
 
     [TestMethod]

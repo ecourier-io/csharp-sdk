@@ -95,7 +95,13 @@ internal static class Examples
     internal static async Task LookupAsync(EcourierClient client, string networkId)
     {
         var registration = await client.Lookup.FindParticipantAsync(Channel.Peppol, IdentifierScheme.GLN, networkId);
-        Console.WriteLine(registration.EntityName);
+        Console.WriteLine(registration.EntityName ?? "No business card");
+        foreach (var documentType in registration.DocumentTypes)
+        {
+            var supported = documentType.Profiles.Count(profile => profile.Supported);
+            Console.WriteLine($"{documentType.Name ?? documentType.Id}: {supported} supported profiles");
+        }
+
         using HttpResponseMessage raw = await client.Lookup.GetAsync(Channel.Peppol, IdentifierScheme.GLN, networkId);
     }
 
@@ -140,6 +146,10 @@ internal static class Examples
             {
                 Console.WriteLine(field);
             }
+        }
+        catch (RateLimitExceededException error)
+        {
+            Console.WriteLine($"Try again in {error.RetryAfter} seconds. The limit resets at {error.ResetsAt}.");
         }
         catch (EcourierException error)
         {

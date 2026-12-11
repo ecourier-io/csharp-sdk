@@ -161,7 +161,8 @@ public sealed class DocumentsResource
     /// <returns>A stream of the HTML page.</returns>
     /// <exception cref="GoneException">The document's XML is no longer stored.</exception>
     /// <exception cref="ValidationException">
-    /// The document type has no rendering (only invoices and credit notes do), or the document cannot be rendered.
+    /// The document type has no rendering (only invoices and credit notes do, except XRechnung Extension documents), or
+    /// the document cannot be rendered.
     /// </exception>
     public Task<Stream> RenderAsHtmlAsync(
         string document,
@@ -193,7 +194,8 @@ public sealed class DocumentsResource
     /// <returns>A stream of the PDF.</returns>
     /// <exception cref="GoneException">The document's XML is no longer stored.</exception>
     /// <exception cref="ValidationException">
-    /// The document type has no rendering (only invoices and credit notes do), or the document cannot be rendered.
+    /// The document type has no rendering (only invoices and credit notes do, except XRechnung Extension documents), or
+    /// the document cannot be rendered.
     /// </exception>
     public Task<Stream> RenderAsPdfAsync(
         string document,

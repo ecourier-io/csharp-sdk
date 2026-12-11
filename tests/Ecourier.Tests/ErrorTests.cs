@@ -21,6 +21,7 @@ internal sealed class ErrorTests
             new NotFoundException("message", response, "code"),
             new GoneException("message", response, "code"),
             new FailedDependencyException("message", response, "code"),
+            new RateLimitExceededException("message", response, "code"),
             validation,
         ];
         foreach (var error in errors)
@@ -32,12 +33,72 @@ internal sealed class ErrorTests
         Assert.IsTrue(validation.Errors["address"][0] == "missing", "field errors");
         var cause = new IOException();
         var network = new NetworkException("network", cause);
-        var invalid = new InvalidResponseException("unreadable", response, cause);
-        var missing = new MissingResponseFieldException("Page", "meta");
+        var unexpected = new UnexpectedResponseException("unreadable", response, cause);
         Assert.IsTrue(network.Message == "network" && network.InnerException == cause, "network cause");
-        Assert.IsTrue(invalid.InnerException == cause && invalid.Message == "unreadable", "invalid response cause");
-        Assert.IsTrue(invalid.Response == response, "invalid response");
+        Assert.IsTrue(unexpected.InnerException == cause && unexpected.Message == "unreadable", "unexpected cause");
+        Assert.IsTrue(unexpected.Response == response, "unexpected response");
+    }
+
+    [TestMethod]
+    public void TestCallerConstructsMissingFieldError()
+    {
+        using var response = new HttpResponseMessage(HttpStatusCode.OK);
+        UnexpectedResponseException error = new MissingResponseFieldException("Page", "meta", response);
+        var missing = Assert.IsInstanceOfType<MissingResponseFieldException>(error);
         Assert.IsTrue(missing.DataClass == "Page" && missing.Field == "meta", "missing field");
+        Assert.AreSame(response, error.Response);
+        Assert.Contains("Page.meta", error.Message);
+    }
+
+    [TestMethod]
+    public void TestCallerConstructsInvalidFieldError()
+    {
+        using var response = new HttpResponseMessage(HttpStatusCode.OK);
+        var cause = new FormatException();
+        UnexpectedResponseException error = new InvalidResponseFieldException("Page", "meta.total", response, cause);
+        var invalid = Assert.IsInstanceOfType<InvalidResponseFieldException>(error);
+        Assert.IsTrue(invalid.DataClass == "Page" && invalid.Field == "meta.total", "invalid field");
+        Assert.AreSame(response, error.Response);
+        Assert.AreSame(cause, error.InnerException);
+        Assert.Contains("Page.meta.total", error.Message);
+    }
+
+    [TestMethod]
+    public void TestRateLimitErrorReadsTheHeadersOfItsResponse()
+    {
+        using var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+        response.Headers.Add("Retry-After", "42");
+        response.Headers.Add("X-RateLimit-Limit", "300");
+        response.Headers.Add("X-RateLimit-Remaining", "7");
+        response.Headers.Add("X-RateLimit-Reset", "1796979642");
+        var error = new RateLimitExceededException("message", response);
+        Assert.AreEqual(42, error.RetryAfter);
+        Assert.AreEqual(300, error.Limit);
+        Assert.AreEqual(7, error.Remaining);
+        Assert.AreEqual(new DateTimeOffset(2026, 12, 11, 9, 0, 42, TimeSpan.Zero), error.ResetsAt);
+    }
+
+    [TestMethod]
+    public void TestRateLimitErrorWithoutHeadersHasEmptyMembers()
+    {
+        using var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+        var error = new RateLimitExceededException("message", response);
+        Assert.IsTrue(error.RetryAfter is null && error.Limit is null && error.Remaining is null, "a number");
+        Assert.IsNull(error.ResetsAt);
+    }
+
+    // A number of digits alone that the member's type cannot hold leaves the member empty, and raises nothing.
+    [TestMethod]
+    [DataRow("Retry-After", "2147483648")]
+    [DataRow("X-RateLimit-Limit", "99999999999999999999")]
+    [DataRow("X-RateLimit-Reset", "253402300800")]
+    public void TestRateLimitHeaderBeyondItsTypeIsEmpty(string header, string value)
+    {
+        using var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+        Assert.IsTrue(response.Headers.TryAddWithoutValidation(header, value), header);
+        var error = new RateLimitExceededException("message", response);
+        Assert.IsTrue(error.RetryAfter is null && error.Limit is null && error.Remaining is null, "a number");
+        Assert.IsNull(error.ResetsAt);
     }
 
     [TestMethod]

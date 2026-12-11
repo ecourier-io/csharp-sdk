@@ -7,14 +7,22 @@ public sealed class LookupResource
 
     internal LookupResource(HttpTransport transport) => this.transport = transport;
 
-    /// <summary>Lookup a participant by channel, scheme, and ID.</summary>
+    /// <summary>
+    /// Lookup a participant by channel, scheme, and ID: its business card from the network's directory, and the
+    /// document types and profiles it can receive.
+    /// </summary>
+    /// <remarks>
+    /// A participant can be registered on the network without a business card, in which case the business card
+    /// fields are null.
+    /// </remarks>
     /// <param name="channel">The channel to look the participant up on.</param>
     /// <param name="scheme">The participant scheme ID.</param>
     /// <param name="participantId">The participant's identifier in the given scheme (without scheme prefix).</param>
     /// <param name="cancellationToken">Cancels the pending HTTP request.</param>
-    /// <returns>The participant, as the network's registry has it.</returns>
+    /// <returns>The participant, as it was found on the network.</returns>
+    /// <exception cref="NotFoundException">The participant is not registered on the network.</exception>
     /// <exception cref="FailedDependencyException">
-    /// The lookup service of the network could not be reached, or gave an invalid answer. Try again later.
+    /// The network's lookup service could not be reached, or gave an invalid answer. Try again later.
     /// </exception>
     public Task<ParticipantLookupData> FindParticipantAsync(
         Channel channel,

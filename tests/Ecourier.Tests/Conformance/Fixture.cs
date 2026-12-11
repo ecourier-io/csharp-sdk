@@ -52,7 +52,8 @@ internal static class Fixture
             ValidateExchange(exchange!.AsObject(), $"exchanges[{index}]");
         }
 
-        Known(expect, "error", "type status code message fields response dataClass field", "expect.error");
+        Known(expect, "error", "type status code message fields response dataClass field " +
+            "retryAfter limit remaining resetsAt", "expect.error");
     }
 
     // Checks the fields of a part of a fixture, where the fixture has that part.

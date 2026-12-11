@@ -1,10 +1,14 @@
 namespace Ecourier;
 
-/// <summary>A successful response could not be read as the expected type.</summary>
+/// <summary>
+/// A successful response could not be read as the expected type: its body is not JSON, or not a JSON object.
+/// <see cref="MissingResponseFieldException"/> and <see cref="InvalidResponseFieldException"/> extend it, so catching
+/// it catches every response the SDK could not read.
+/// </summary>
 /// <param name="message">Description of what could not be read.</param>
 /// <param name="response">Original response with its buffered body.</param>
 /// <param name="innerException">Parser failure, when available.</param>
-public sealed class InvalidResponseException(
+public class UnexpectedResponseException(
     string message, HttpResponseMessage response, Exception? innerException = null)
     : Exception(message, innerException)
 {

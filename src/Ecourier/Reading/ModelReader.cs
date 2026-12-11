@@ -6,7 +6,8 @@ namespace Ecourier;
 // compiler refuses one that leaves a required property out.
 //
 // A field that is absent and one that is null read the same. A method without Optional in its name is for a field
-// that always has a value: it throws MissingResponseFieldException when the field is absent. The body of a webhook is
+// that always has a value: it throws MissingValueException when the field is absent. A value that the field's type
+// cannot hold throws InvalidValueException. Both name the type being read and the field. The body of a webhook is
 // read with historical set, since an event can be older than a field. Such a field then holds its default, and a
 // list has no items.
 internal readonly struct ModelReader
@@ -79,8 +80,8 @@ internal readonly struct ModelReader
         return items;
     }
 
+    // A list of strings, or of enums made from them. An item that is no string is the list's fault.
     internal IReadOnlyList<T> Values<T>(string field, Func<string, T> make)
-        where T : struct
     {
         if (!Required(field, out var value))
         {
@@ -93,7 +94,7 @@ internal readonly struct ModelReader
         {
             items[index++] = make(item.ValueKind == JsonValueKind.String
                 ? JsonText.Read(item)
-                : throw Unreadable(field, "a list of strings"));
+                : throw Invalid(field, "a list of strings"));
         }
 
         return items;
@@ -101,8 +102,7 @@ internal readonly struct ModelReader
 
     // An object that is part of the type being read, such as the meta of a page. Its fields are named by their
     // place, as meta.last_page, and belong to the same type.
-    internal ModelReader Section(string field) =>
-        OptionalSection(field) ?? throw new MissingResponseFieldException(dataClass, prefix + field);
+    internal ModelReader Section(string field) => OptionalSection(field) ?? throw Missing(field);
 
     internal ModelReader? OptionalSection(string field)
     {
@@ -113,13 +113,13 @@ internal readonly struct ModelReader
 
         return value.ValueKind == JsonValueKind.Object
             ? new ModelReader(value, dataClass, $"{prefix}{field}.", historical)
-            : throw Unreadable(field, "an object");
+            : throw Invalid(field, "an object");
     }
 
     // The value as it was sent, for a field the SDK does not interpret. It has ValueKind Undefined when absent.
     internal JsonElement Raw(string field) => JsonText.TryGetProperty(json, field, out var value) ? value : default;
 
-    internal UnreadableException Missing(string field) => new($"{dataClass}.{prefix}{field} is missing.");
+    internal MissingValueException Missing(string field) => new(dataClass, prefix + field);
 
     private bool Present(string field, out JsonElement value) =>
         JsonText.TryGetProperty(json, field, out value) && value.ValueKind != JsonValueKind.Null;
@@ -131,41 +131,36 @@ internal readonly struct ModelReader
             return true;
         }
 
-        return historical ? false : throw new MissingResponseFieldException(dataClass, prefix + field);
+        return historical ? false : throw Missing(field);
     }
 
     private string Text(string field, JsonElement value) =>
-        value.ValueKind == JsonValueKind.String ? JsonText.Read(value) : throw Unreadable(field, "a string");
+        value.ValueKind == JsonValueKind.String ? JsonText.Read(value) : throw Invalid(field, "a string");
 
     private bool Flag(string field, JsonElement value) => value.ValueKind switch
     {
         JsonValueKind.True => true,
         JsonValueKind.False => false,
-        _ => throw Unreadable(field, "a boolean"),
+        _ => throw Invalid(field, "a boolean"),
     };
 
     private int Number(string field, JsonElement value) =>
         value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number)
             ? number
-            : throw Unreadable(field, "an integer");
+            : throw Invalid(field, "an integer");
 
     private DateTimeOffset Time(string field, JsonElement value) =>
-        Ecourier.Timestamp.TryRead(Text(field, value), out var time) ? time : throw Unreadable(field, "a timestamp");
+        Ecourier.Timestamp.TryRead(Text(field, value), out var time) ? time : throw Invalid(field, "a timestamp");
 
     private int Count(string field, JsonElement value) =>
-        value.ValueKind == JsonValueKind.Array ? value.GetArrayLength() : throw Unreadable(field, "a list");
+        value.ValueKind == JsonValueKind.Array ? value.GetArrayLength() : throw Invalid(field, "a list");
 
-    // The nearest type with a name is the one a missing field is reported for.
+    // The nearest type with a name is the one a field is reported for. A value that is no object is the fault of
+    // the field it is in, or of the list it is an item of, and so of the type that has that field.
     private ModelReader Child<T>(string field, JsonElement value, string expected) =>
         value.ValueKind == JsonValueKind.Object
             ? new ModelReader(value, typeof(T).Name, "", historical)
-            : throw Unreadable(field, expected);
+            : throw Invalid(field, expected);
 
-    // The message names the field and what it should hold, and never the value, which can be customer data.
-    private UnreadableException Unreadable(string field, string expected) =>
-        new($"{dataClass}.{prefix}{field} is not {expected}.");
+    private InvalidValueException Invalid(string field, string expected) => new(dataClass, prefix + field, expected);
 }
-
-// A body that is JSON and cannot be read as the type expected. The transport turns it into InvalidResponseException,
-// and the webhook parser into ArgumentException.
-internal sealed class UnreadableException(string message) : Exception(message);
