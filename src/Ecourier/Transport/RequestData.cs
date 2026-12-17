@@ -22,10 +22,62 @@ internal static class RequestData
         var buffer = new ArrayBufferWriter<byte>();
         using (var json = new Utf8JsonWriter(buffer))
         {
-            value.WriteTo(json);
+            try
+            {
+                value.WriteTo(json);
+            }
+            catch (InvalidOperationException)
+            {
+                // JsonElement can hold unpaired surrogate escapes. Locate them only if writing failed.
+                CheckUnicode(value, "json");
+                throw;
+            }
         }
 
         return Typed(new ReadOnlyMemoryContent(buffer.WrittenMemory), "application/json");
+    }
+
+    private static void CheckUnicode(JsonElement value, string path)
+    {
+        switch (value.ValueKind)
+        {
+            case JsonValueKind.String:
+                try
+                {
+                    _ = value.GetString();
+                }
+                catch (InvalidOperationException)
+                {
+                    throw new ArgumentException("Invalid Unicode in JSON string.", path);
+                }
+
+                break;
+            case JsonValueKind.Array:
+                var index = 0;
+                foreach (var item in value.EnumerateArray())
+                {
+                    CheckUnicode(item, $"{path}[{index++}]");
+                }
+
+                break;
+            case JsonValueKind.Object:
+                foreach (var property in value.EnumerateObject())
+                {
+                    string name;
+                    try
+                    {
+                        name = property.Name;
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        throw new ArgumentException("Invalid Unicode in JSON object key.", path);
+                    }
+
+                    CheckUnicode(property.Value, $"{path}.{name}");
+                }
+
+                break;
+        }
     }
 
     internal static HttpContent Bytes(byte[] data, string media) => Typed(new ByteArrayContent(data), media);

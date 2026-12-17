@@ -15,6 +15,21 @@ public readonly record struct DocumentType
     /// <summary>A response to a document, such as one that accepts or rejects an invoice.</summary>
     public static DocumentType ApplicationResponse => new("ApplicationResponse");
 
+    /// <summary>Catalogue.</summary>
+    public static DocumentType Catalogue => new("Catalogue");
+
+    /// <summary>Catalogue deletion.</summary>
+    public static DocumentType CatalogueDeletion => new("CatalogueDeletion");
+
+    /// <summary>Catalogue item specification update.</summary>
+    public static DocumentType CatalogueItemSpecificationUpdate => new("CatalogueItemSpecificationUpdate");
+
+    /// <summary>Catalogue pricing update.</summary>
+    public static DocumentType CataloguePricingUpdate => new("CataloguePricingUpdate");
+
+    /// <summary>Catalogue request.</summary>
+    public static DocumentType CatalogueRequest => new("CatalogueRequest");
+
     /// <summary>A credit note.</summary>
     public static DocumentType CreditNote => new("CreditNote");
 
@@ -38,6 +53,12 @@ public readonly record struct DocumentType
 
     /// <summary>A reminder.</summary>
     public static DocumentType Reminder => new("Reminder");
+
+    /// <summary>Statement.</summary>
+    public static DocumentType Statement => new("Statement");
+
+    /// <summary>Utility statement.</summary>
+    public static DocumentType UtilityStatement => new("UtilityStatement");
 
     /// <summary>A document of another type.</summary>
     public static DocumentType Other => new("Other");

@@ -12,7 +12,8 @@ internal sealed partial class HttpTransport
         ReadAsync(Request(HttpMethod.Get, path), dataClass, read, token);
 
     internal Task<T> JsonAsync<TBody, T>(HttpMethod method, string path, TBody body,
-        Action<ModelWriter, TBody> write, Func<ModelReader, T> read, CancellationToken token, string? argument = null)
+        Action<ModelWriter, TBody> write, Func<ModelReader, T> read, CancellationToken token, string? argument = null,
+        IEnumerable<(string Name, string Value, string Parameter)>? headers = null)
     {
         EnsureOpen();
         if (token.IsCancellationRequested)
@@ -21,7 +22,13 @@ internal sealed partial class HttpTransport
         }
 
         var content = RequestData.Json(body, write, argument);
-        return ReadAsync(Request(method, path, content), typeof(T).Name, read, token);
+        var request = Request(method, path, content);
+        foreach (var (name, value, parameter) in headers ?? [])
+        {
+            Header(request, name, value, parameter);
+        }
+
+        return ReadAsync(request, typeof(T).Name, read, token);
     }
 
     internal Task<Stream> StreamAsync(string path, CancellationToken token) =>

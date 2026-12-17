@@ -273,7 +273,7 @@ internal sealed class RequestBodyTests
             Lines = new UnreadList<InvoiceLineData>(),
         };
         var token = new CancellationToken(canceled: true);
-        var pending = client.Documents.SendJsonAsync(Channel.Peppol, invoice, token);
+        var pending = client.Documents.SendJsonAsync(Channel.Peppol, invoice, cancellationToken: token);
         Assert.IsTrue(pending.IsCanceled);
         var error = await Assert.ThrowsAsync<OperationCanceledException>(() => pending);
         Assert.AreEqual(token, error.CancellationToken);

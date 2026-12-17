@@ -48,6 +48,8 @@ internal sealed class ArgumentTests
             (() => client.Documents.FindAsync(".."), "document"),
             (() => client.Lookup.FindParticipantAsync(default, scheme, "id"), "channel"),
             (() => client.Documents.SendXmlAsync([], Channel.Peppol, scheme, "id", scheme, "a\nb"), "recipientId"),
+            (() => client.Documents.SendXmlAsync([], Channel.Peppol, scheme, "id", scheme, "id",
+                idempotencyKey: "a\0b"), "idempotencyKey"),
             (() => client.RequestAsync("G E T", "/"), "method"),
             (() => client.RequestAsync("GET", "/../other"), "path"),
             (() => client.RequestAsync("POST", "/", json: json.RootElement, body: []), "body"),
@@ -178,6 +180,35 @@ internal sealed class ArgumentTests
             headers: new Dictionary<string, string> { ["hOSt"] = "other.example" });
         Assert.IsTrue(requests[0].Headers("Host") is [var host] && host == $"Host: {new Uri(server.Address).Authority}",
             "Host");
+    }
+
+    [TestMethod]
+    [DataRow("\"secret\\ud800\"", "json", false)]
+    [DataRow("{\"list\":[\"secret\\udc00\"]}", "json.list[0]", false)]
+    [DataRow("{\"list\":[{\"secret\\ud800\":1}]}", "json.list[0]", true)]
+    public async Task TestCustomJsonRejectsInvalidUnicode(string text, string path, bool key)
+    {
+        await using var server = LocalServer.WithBody("{}");
+        using var client = new EcourierClient("key", server.Address);
+        using var json = JsonDocument.Parse(text);
+        var error = await Assert.ThrowsAsync<ArgumentException>(() =>
+            client.RequestAsync("POST", "check", json: json.RootElement));
+        Assert.AreEqual(path, error.ParamName);
+        Assert.IsFalse(error.Message.Contains("secret", StringComparison.Ordinal));
+        Assert.AreEqual(key, error.Message.Contains("key", StringComparison.Ordinal));
+        Assert.AreEqual(0, server.Connections);
+    }
+
+    [TestMethod]
+    public async Task TestCustomJsonPreservesUnicode()
+    {
+        List<Received> requests = [];
+        await using var server = LocalServer.Recording(requests);
+        using var client = new EcourierClient("key", server.Address);
+        using var json = JsonDocument.Parse("""{"\ud83d\ude00\ufffd":"\ud83d\ude00\ufffd"}""");
+        using var response = await client.RequestAsync("POST", "check", json: json.RootElement);
+        using var sent = JsonDocument.Parse(requests.Single().Body);
+        Assert.AreEqual("😀�", sent.RootElement.GetProperty("😀�").GetString());
     }
 
     [TestMethod]

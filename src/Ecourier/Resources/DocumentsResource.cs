@@ -19,13 +19,23 @@ public sealed class DocumentsResource
     /// <param name="companyId">Exact match on company ID.</param>
     /// <param name="direction">Match any of the given directions.</param>
     /// <param name="perPage">How many results to return per page, from 1 to 100.</param>
+    /// <param name="type">Business document types to include.</param>
+    /// <param name="ublId">Exact business document numbers.</param>
+    /// <param name="ublUuid">Exact business document UUIDs.</param>
+    /// <param name="createdFrom">Inclusive creation time bound.</param>
+    /// <param name="createdTo">Exclusive creation time bound.</param>
     /// <returns>A paginator over the documents. It makes no request until it is used.</returns>
     public EcourierPaginator<DocumentListItemData> List(
         IReadOnlyList<DocumentStatus>? status = null,
         IReadOnlyList<Channel>? channel = null,
         IReadOnlyList<string>? companyId = null,
         IReadOnlyList<Direction>? direction = null,
-        int perPage = 25)
+        int perPage = 25,
+        IReadOnlyList<DocumentType>? type = null,
+        IReadOnlyList<string>? ublId = null,
+        IReadOnlyList<string>? ublUuid = null,
+        DateTimeOffset? createdFrom = null,
+        DateTimeOffset? createdTo = null)
     {
         transport.EnsureOpen();
         var query = new Query();
@@ -33,10 +43,18 @@ public sealed class DocumentsResource
         query.Add("filter[channel][]", channel);
         query.Add("filter[company_id][]", companyId);
         query.Add("filter[direction][]", direction);
+        query.Add("filter[type][]", type);
+        query.Add("filter[ubl_id][]", ublId);
+        query.Add("filter[ubl_uuid][]", ublUuid);
+        query.Add("filter[created_from]", Timestamp(createdFrom));
+        query.Add("filter[created_to]", Timestamp(createdTo));
         query.Add("per_page", perPage.ToString(CultureInfo.InvariantCulture));
         return new EcourierPaginator<DocumentListItemData>(
             transport, query.Append("documents"), DocumentListItemData.Read);
     }
+
+    private static string? Timestamp(DateTimeOffset? value) =>
+        value?.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'", CultureInfo.InvariantCulture);
 
     /// <summary>Get all details about a given document.</summary>
     /// <param name="document">The document ID.</param>
@@ -65,11 +83,15 @@ public sealed class DocumentsResource
     /// </remarks>
     /// <param name="channel">The channel to send the document via.</param>
     /// <param name="document">The invoice or credit note document to send.</param>
+    /// <param name="idempotencyKey">Key for repeating the same submission.</param>
+    /// <param name="idempotencyKeyTtl">Lifetime of the key in seconds.</param>
     /// <param name="cancellationToken">Cancels the pending HTTP request.</param>
     /// <returns>The unique identifier of the document.</returns>
     public Task<SendDocumentData> SendJsonAsync(
         Channel channel,
         InvoiceDocumentData document,
+        string? idempotencyKey = null,
+        int? idempotencyKeyTtl = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(document);
@@ -79,7 +101,7 @@ public sealed class DocumentsResource
                 json.Value("channel", body.channel);
                 json.Object("document", body.document, InvoiceDocumentData.Write);
             },
-            SendDocumentData.Read, cancellationToken);
+            SendDocumentData.Read, cancellationToken, headers: SubmissionHeaders(idempotencyKey, idempotencyKeyTtl));
     }
 
     /// <summary>Send your document as raw XML and maintain full control over the XML.</summary>
@@ -99,6 +121,8 @@ public sealed class DocumentsResource
     /// <param name="senderId">The sender identifier within the given scheme.</param>
     /// <param name="recipientScheme">The identifier scheme for the recipient.</param>
     /// <param name="recipientId">The recipient identifier within the given scheme.</param>
+    /// <param name="idempotencyKey">Key for repeating the same submission.</param>
+    /// <param name="idempotencyKeyTtl">Lifetime of the key in seconds.</param>
     /// <param name="cancellationToken">Cancels the pending HTTP request.</param>
     /// <returns>The unique identifier of the document.</returns>
     public Task<SendDocumentData> SendXmlAsync(
@@ -108,6 +132,8 @@ public sealed class DocumentsResource
         string senderId,
         IdentifierScheme recipientScheme,
         string recipientId,
+        string? idempotencyKey = null,
+        int? idempotencyKeyTtl = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(xml);
@@ -120,8 +146,23 @@ public sealed class DocumentsResource
             ("Ecourier-Sender-Id", senderId, nameof(senderId)),
             ("Ecourier-Recipient-Scheme", recipientScheme.ToString(), nameof(recipientScheme)),
             ("Ecourier-Recipient-Id", recipientId, nameof(recipientId)),
+            .. SubmissionHeaders(idempotencyKey, idempotencyKeyTtl),
         ];
         return transport.UploadAsync("documents/xml", xml, headers, SendDocumentData.Read, cancellationToken);
+    }
+
+    private static IEnumerable<(string, string, string)> SubmissionHeaders(
+        string? idempotencyKey, int? idempotencyKeyTtl)
+    {
+        if (idempotencyKey is not null)
+        {
+            yield return ("Idempotency-Key", idempotencyKey, nameof(idempotencyKey));
+        }
+
+        if (idempotencyKeyTtl is int ttl)
+        {
+            yield return ("Idempotency-Key-TTL", ttl.ToString(CultureInfo.InvariantCulture), nameof(idempotencyKeyTtl));
+        }
     }
 
     /// <summary>Get content as XML. Returns a stream of the document's XML, which the caller closes.</summary>
