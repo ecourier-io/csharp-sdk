@@ -247,6 +247,38 @@ internal sealed class RequestBodyTests
     }
 
     [TestMethod]
+    public async Task TestIdempotencyKeyWhitespace()
+    {
+        List<string?> keys = [];
+        await using var server = new LocalServer((stream, request, token) =>
+        {
+            keys.Add(request.Header("Idempotency-Key"));
+            return LocalServer.ReplyAsync(stream, """{"id":"sent"}""", 201, token);
+        });
+        using var client = new EcourierClient("key", server.Address);
+        var invoice = new RequestSample().Filled<InvoiceDocumentData>();
+        var scheme = IdentifierScheme.GLN;
+        const string quoted = "\" job,7 \"";
+        Func<string, Task>[] submissions =
+        [
+            key => client.Documents.SendJsonAsync(Channel.Peppol, invoice, key),
+            key => client.Documents.SendXmlAsync([], Channel.Peppol, scheme, "1", scheme, "2", key),
+        ];
+        foreach (var send in submissions)
+        {
+            foreach (var key in new[] { " job", "job ", "\tjob", "job\t" })
+            {
+                var error = await Assert.ThrowsAsync<ArgumentException>(() => send(key));
+                Assert.AreEqual("idempotencyKey", error.ParamName);
+            }
+
+            await send(quoted);
+        }
+
+        CollectionAssert.AreEqual(new[] { quoted, quoted }, keys);
+    }
+
+    [TestMethod]
     public async Task TestDisposedClientRejectsInvoiceBeforeSerialization()
     {
         await using var server = LocalServer.WithBody("{}");
@@ -273,7 +305,7 @@ internal sealed class RequestBodyTests
             Lines = new UnreadList<InvoiceLineData>(),
         };
         var token = new CancellationToken(canceled: true);
-        var pending = client.Documents.SendJsonAsync(Channel.Peppol, invoice, token);
+        var pending = client.Documents.SendJsonAsync(Channel.Peppol, invoice, cancellationToken: token);
         Assert.IsTrue(pending.IsCanceled);
         var error = await Assert.ThrowsAsync<OperationCanceledException>(() => pending);
         Assert.AreEqual(token, error.CancellationToken);

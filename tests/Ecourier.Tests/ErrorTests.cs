@@ -87,6 +87,22 @@ internal sealed class ErrorTests
         Assert.IsNull(error.ResetsAt);
     }
 
+    [TestMethod]
+    public void TestRateLimitHeaderBoundsAreIndependent()
+    {
+        using var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+        response.Headers.TryAddWithoutValidation("Retry-After", "2147483647");
+        response.Headers.Add("X-RateLimit-Limit", "2147483648");
+        response.Headers.Add("X-RateLimit-Remaining", "2147483647");
+        response.Headers.Add("X-RateLimit-Reset", "253402300799");
+        var error = new RateLimitExceededException("message", response);
+        Assert.AreEqual(int.MaxValue, error.RetryAfter);
+        Assert.IsNull(error.Limit);
+        Assert.AreEqual(int.MaxValue, error.Remaining);
+        Assert.AreEqual(DateTimeOffset.MaxValue.ToUnixTimeSeconds(), error.ResetsAt?.ToUnixTimeSeconds());
+        Assert.AreEqual("2147483648", error.Response.Headers.GetValues("X-RateLimit-Limit").Single());
+    }
+
     // A number of digits alone that the member's type cannot hold leaves the member empty, and raises nothing.
     [TestMethod]
     [DataRow("Retry-After", "2147483648")]

@@ -71,9 +71,24 @@ await client.Companies.SubmitAuthorisationPdfAsync(customCompanyId, agreement);
 
 ## Documents
 
+Filter the list by `type`, `ublId` or `ublUuid`. Each accepts multiple values.
+Spaces, commas and leading zeroes are part of an identifier. Each list item exposes
+`Ubl.Id` and `Ubl.Uuid` when available. The creation window includes `createdFrom`
+and excludes `createdTo`. Use `DateTimeOffset` values for both bounds.
+The SDK converts the bounds to UTC. The API accepts up to six fractional digits.
+
+Pass `cancellationToken` by name when omitting the new send options.
+For JSON and XML sends, set `idempotencyKey` to identify one submission.
+If the outcome is uncertain, repeat the same request with the same key in the same team
+and mode before expiry to get the original document ID. A different request with that
+key returns HTTP 422 (`Api.IdempotencyConflict`). Quote keys containing commas.
+The SDK rejects leading or trailing spaces and tabs. Spaces inside quotes are preserved.
+The default lifetime is 24 hours. Set `idempotencyKeyTtl` in seconds (86400 to 2592000).
+The SDK does not retry automatically. A send without a key or after expiry can create a duplicate.
+
 The following calls assume an `InvoiceDocumentData` named `invoice`, XML bytes, and a destination stream. Decimal amounts and quantities are strings. Use `DateOnly` for issue and due dates and `DateTimeOffset` for timestamps.
 
-Typed JSON submissions preserve supplementary characters such as emoji. If a string contains an unpaired UTF-16 surrogate, the call throws `ArgumentException` before sending. Its `ParamName` identifies the field, for example `document.Lines[0].Description`.
+Typed submissions and custom JSON requests preserve supplementary characters such as emoji. If a string contains an unpaired UTF-16 surrogate, the call throws `ArgumentException` before sending. Its `ParamName` identifies the field, for example `document.Lines[0].Description`.
 
 ```csharp
 await foreach (var item in client.Documents.List(direction: [Direction.Receive]))

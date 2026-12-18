@@ -24,6 +24,9 @@ public sealed record DocumentListItemData
     /// <summary>The company associated with the document, either as a sender or recipient.</summary>
     public required DocumentCompanyData? Company { get; init; }
 
+    /// <summary>Identifiers in the business document.</summary>
+    public required DocumentListUblData Ubl { get; init; }
+
     /// <summary>URL to open this document in the eCourier web portal.</summary>
     public required string WebUrl { get; init; }
 
@@ -36,6 +39,7 @@ public sealed record DocumentListItemData
         Type = json.Value("type", static value => new DocumentType(value)),
         CreatedAt = json.Timestamp("created_at"),
         Company = json.OptionalObject("company", DocumentCompanyData.Read),
+        Ubl = json.Object("ubl", DocumentListUblData.Read),
         WebUrl = json.String("web_url"),
     };
 }
