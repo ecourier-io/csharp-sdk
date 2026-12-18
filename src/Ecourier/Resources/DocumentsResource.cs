@@ -156,6 +156,11 @@ public sealed class DocumentsResource
     {
         if (idempotencyKey is not null)
         {
+            if (idempotencyKey is [' ' or '\t', ..] or [.., ' ' or '\t'])
+            {
+                throw new ArgumentException("The key cannot start or end with a space or tab.", nameof(idempotencyKey));
+            }
+
             yield return ("Idempotency-Key", idempotencyKey, nameof(idempotencyKey));
         }
 

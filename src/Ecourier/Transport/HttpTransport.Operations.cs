@@ -23,11 +23,7 @@ internal sealed partial class HttpTransport
 
         var content = RequestData.Json(body, write, argument);
         var request = Request(method, path, content);
-        foreach (var (name, value, parameter) in headers ?? [])
-        {
-            Header(request, name, value, parameter);
-        }
-
+        AddHeaders(request, headers ?? []);
         return ReadAsync(request, typeof(T).Name, read, token);
     }
 
@@ -42,12 +38,17 @@ internal sealed partial class HttpTransport
         Func<ModelReader, T> read, CancellationToken token)
     {
         var request = Request(HttpMethod.Post, path, RequestData.Bytes(payload, "application/xml"));
+        AddHeaders(request, headers);
+        return ReadAsync(request, typeof(T).Name, read, token);
+    }
+
+    private static void AddHeaders(HttpRequestMessage request,
+        IEnumerable<(string Name, string Value, string Parameter)> headers)
+    {
         foreach (var (name, value, parameter) in headers)
         {
             Header(request, name, value, parameter);
         }
-
-        return ReadAsync(request, typeof(T).Name, read, token);
     }
 
     internal Task<T> FormAsync<T>(string path, byte[] pdf, Dictionary<string, string> fields,
